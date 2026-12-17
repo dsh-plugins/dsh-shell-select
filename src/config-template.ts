@@ -1,10 +1,9 @@
 /**
- * The settings form dsh-loader renders and persists.
+ * The settings form @dsh-plugin/dsh-config-api renders and persists.
  *
- * The plugin's own package builds no browser bundle: dsh-loader 2.0 owns the
- * configuration page, so this template is the entire UI contract — one card of
- * fields plus two transient panels, one that reports what the machine resolved
- * and one that runs the fixed self-test command.
+ * The plugin's client entry mounts the shared @dsh-plugin/dsh-config-api UI for
+ * this template — one card of fields plus two transient panels, one that
+ * reports what the machine resolved and one that runs the fixed self-test command.
  *
  * Two rules keep the form and the runtime honest:
  *
@@ -16,7 +15,7 @@
  * @module dsh-shell-select/config-template
  */
 
-import type { ConfigField, ConfigTemplate } from '@dsh-plugin/dsh-loader/config'
+import type { ConfigField, ConfigTemplate } from '@dsh-plugin/dsh-config-api'
 
 import { AUTO_SHELL, catalogFor } from './catalog.js'
 import {
@@ -168,11 +167,10 @@ export function configFields(): ConfigField[] {
 
 /**
  * The complete template: fields plus the two transient panels.
- * @returns the template dsh-loader registers.
+ * @returns the template @dsh-plugin/dsh-config-api registers.
  */
 export function createConfigTemplate(): ConfigTemplate {
-  // ConfigStore.register validates this template when loader becomes available.
-  // A type-only dependency lets the shell provider boot without loader installed.
+  // ConfigStore.register validates this template asynchronously.
   return template({
     id: PLUGIN_ID,
     packageName: PLUGIN_NAME,
@@ -227,9 +225,8 @@ export function createConfigTemplate(): ConfigTemplate {
             readOnly: false,
             button: { label: 'Test shell', success: 'Test finished' },
             // The facts are re-read by the handler itself and returned beside the
-            // result: a cross-panel refresh would be a second round trip and, more
-            // to the point, dsh-loader only permits refreshing read operations in
-            // the same panel.
+            // result: a cross-panel refresh would be a second round trip and
+            // config-api only permits refreshing read operations in the same panel.
             result: [
               { type: 'text', path: ['report'], title: 'Test result' },
               { type: 'text', path: ['status'], title: 'Shell facts' },

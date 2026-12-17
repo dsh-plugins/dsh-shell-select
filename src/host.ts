@@ -55,11 +55,10 @@ import type * as DshTools from '@deepseek-ai/dsh-tools'
 /**
  * The lowest harness release this plugin is written against.
  *
- * `0.2.2-0` admits every 0.2.2 prerelease, which is the shape of the releases
- * that introduced the `resolve()`/`execute()` shell seam and the config-api
- * settings surface this plugin uses.
+ * `0.3.0-rc.3` targets the DSH 0.3.0 release with the `resolve()`/`execute()`
+ * shell seam and `@dsh-plugin/dsh-config-api` configuration surface.
  */
-export const MINIMUM_DSH_VERSION = '0.2.2-0'
+export const MINIMUM_DSH_VERSION = '0.3.0-rc.3'
 
 /** Environment variable overriding the resolution anchor. */
 export const HOST_ANCHOR_ENV = 'DSH_SHELL_SELECT_HOST_ANCHOR'

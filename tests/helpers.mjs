@@ -310,7 +310,7 @@ export async function makeContext(options = {}) {
  * Mount the executor over the stubs, configured by one plugin configuration.
  *
  * The executor is constructed directly rather than through `ctx.plugin`: its
- * budgets and its selection both come from the dsh-loader form, and the
+ * budgets and its selection both come from the @dsh-plugin/dsh-config-api form, and the
  * constructor's third argument is where that live source is handed in.
  * @param ctx - the context {@link makeContext} built.
  * @param config - a partial plugin configuration.

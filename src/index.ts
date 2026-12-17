@@ -13,7 +13,7 @@
  *    guard denies the two names wherever a preset re-mounts them, so no second
  *    shell tool competes for the model's attention and none bypasses the
  *    selection.
- * 3. Its settings form, through dsh-loader's config-api: one card of persisted
+ * 3. Its settings form, through @dsh-plugin/dsh-config-api: one card of persisted
  *    fields plus two transient panels that report the resolved facts and run a
  *    fixed self-test.
  *
@@ -26,7 +26,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type { HostAPI } from '@dsh-plugin/dsh-loader'
+import { registerPluginConfig } from '@dsh-plugin/dsh-config-api/host'
 
 import { PLUGIN_ID, PLUGIN_NAME, resolvePluginConfig, type PluginConfig, type ResolvedPluginConfig } from './config.js'
 import {
@@ -138,9 +138,6 @@ export async function awaitSelection(
   }
 }
 
-/** The subset of the dsh-loader host API this plugin uses. */
-type DshLoaderApi = Pick<HostAPI, 'config'>
-
 /**
  * Mount the executor, the tool, and the settings form.
  * @param ctx - plugin context.
@@ -176,56 +173,68 @@ export function apply(ctx: Context, config: PluginConfig | undefined): void {
     })
   })
 
-  ctx.inject(['dshLoader'], scope => {
-    let disposed = false
-    scope.effect(() => () => { disposed = true })
-    // Cordis also waits for injected child fibers at boot. Keep settings I/O
-    // out of their apply promises, not just out of the parent apply promise.
-    void (async () => {
-      const loader = (scope as Context & { dshLoader: DshLoaderApi }).dshLoader
-      const handle = await loader.config.register<PluginConfig>(
-        { effect: fn => scope.effect(() => fn() ?? (() => {})) },
-        createConfigTemplate(),
-      )
-      if (disposed) return
-      const applySnapshot = (): void => {
-        // The new configuration is in force synchronously; only the cached
-        // description trails, so a save never makes a page wait on the seam.
-        current = resolvePluginConfig(handle.get().value)
-        void awaitSelection(executor.bindSettings(() => current), 'configuration change', message => {
-          if (!disposed) scope.logger?.warn?.(message)
-        }, SELECTION_DEADLINE_MS, lifetime.signal)
+  let disposed = false
+  ctx.effect(() => () => { disposed = true })
+  // Keep settings I/O out of the synchronous activation path so startup never
+  // blocks waiting on filesystem I/O or host web surfaces.
+  void (async () => {
+    const configCtx: Parameters<typeof registerPluginConfig>[0] = {
+      baseUrl: (ctx as { baseUrl?: string }).baseUrl,
+      get: key => ctx.get(key),
+      ...(typeof ctx.inject === 'function'
+        ? {
+            inject: (names, cb) => ctx.inject(names as never, scope => cb({
+              baseUrl: (scope as { baseUrl?: string }).baseUrl,
+              get: key => scope.get(key),
+              effect: fn => scope.effect(() => fn() ?? (() => {})),
+            })),
+          }
+        : {}),
+      effect: fn => ctx.effect(() => fn() ?? (() => {})),
+    }
+    const handle = await registerPluginConfig<PluginConfig>(
+      configCtx,
+      createConfigTemplate(),
+      { moduleUrl: import.meta.url },
+    )
+    if (disposed) return
+    const applySnapshot = (): void => {
+      // The new configuration is in force synchronously; only the cached
+      // description trails, so a save never makes a page wait on the seam.
+      current = resolvePluginConfig(handle.get().value)
+      void awaitSelection(executor.bindSettings(() => current), 'configuration change', message => {
+        if (!disposed) ctx.logger?.warn?.(message)
+      }, SELECTION_DEADLINE_MS, lifetime.signal)
+    }
+    applySnapshot()
+    ctx.effect(() => handle.watch(applySnapshot), 'dsh-shell-select: configuration changes')
+
+    /**
+     * The panel's operation context carries the committed configuration, so the
+     * facts describe what a command would run right now rather than what the form
+     * is staging.
+     */
+    const policy = (): { mode: string; workspaceRoot: string } => ctx.sandboxPolicy.resolve()
+
+    handle.registerOperation(STATUS_OPERATION_ID, async () => ({
+      value: { report: formatStatus(await buildStatus(executor, policy())) },
+    }))
+    handle.registerOperation(TEST_OPERATION_ID, async () => {
+      // The self-test re-reads the facts as part of its own result: an operation
+      // may only refresh read operations in its own panel, and a user who just ran
+      // a test wants to see the state it ran against.
+      const tested = await runShellTest(executor, policy())
+      return {
+        value: {
+          report: formatShellTest(tested),
+          status: formatStatus(await buildStatus(executor, policy())),
+        },
       }
-      applySnapshot()
-      scope.effect(() => handle.watch(applySnapshot), 'dsh-shell-select: configuration changes')
-
-      /**
-       * The panel's operation context carries the committed configuration, so the
-       * facts describe what a command would run right now rather than what the form
-       * is staging.
-       */
-      const policy = (): { mode: string; workspaceRoot: string } => scope.sandboxPolicy.resolve()
-
-      handle.registerOperation(STATUS_OPERATION_ID, async () => ({
-        value: { report: formatStatus(await buildStatus(executor, policy())) },
-      }))
-      handle.registerOperation(TEST_OPERATION_ID, async () => {
-        // The self-test re-reads the facts as part of its own result: an operation
-        // may only refresh read operations in its own panel, and a user who just ran
-        // a test wants to see the state it ran against.
-        const tested = await runShellTest(executor, policy())
-        return {
-          value: {
-            report: formatShellTest(tested),
-            status: formatStatus(await buildStatus(executor, policy())),
-          },
-        }
-      })
-
-      scope.logger?.info?.(`dsh-select: mounted settings form ${PLUGIN_ID} (${STATUS_PANEL_ID}/${TEST_PANEL_ID} panels)`)
-    })().catch(error => {
-      if (!disposed) scope.logger?.warn?.(`dsh-select: settings unavailable: ${String(error)}`)
     })
+
+    ctx.logger?.info?.(`dsh-select: mounted settings form ${PLUGIN_ID} (${STATUS_PANEL_ID}/${TEST_PANEL_ID} panels)`)
+  })().catch(error => {
+    if (!disposed) ctx.logger?.warn?.(`dsh-select: settings unavailable: ${String(error)}`)
   })
 }
 

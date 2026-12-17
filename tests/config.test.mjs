@@ -160,7 +160,7 @@ describe('the settings form', () => {
   it('returns the shell facts beside the test result, since a panel may only refresh itself', () => {
     const test = createConfigTemplate().panels.find(panel => panel.id === 'test')
     const status = createConfigTemplate().panels.find(panel => panel.id === 'status')
-    // dsh-loader rejects a refresh that names another panel's operation, so the
+    // config-api rejects a refresh that names another panel's operation, so the
     // test returns the facts itself instead of asking for one.
     assert.equal(test.operations[0].refresh, undefined)
     assert.deepEqual(test.operations[0].result.map(view => view.path[0]), ['report', 'status'])

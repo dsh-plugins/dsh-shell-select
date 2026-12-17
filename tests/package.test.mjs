@@ -48,9 +48,11 @@ describe('the bundle declaration', () => {
     assert.equal(existsSync(join(root, pkg.dsh.bundle.patch)), true)
   })
 
-  it('declares no client bundle, because dsh-loader owns the settings page', () => {
-    assert.equal(pkg.dsh.client, undefined)
-    assert.equal(pkg.exports['./client'], undefined)
+  it('declares the client bundle for @dsh-plugin/dsh-config-api', () => {
+    assert.equal(pkg.dsh.client.platform, 'web')
+    assert.deepEqual(pkg.dsh.client.inject, ['@deepseek-ai/dsh-client-ui-plugin-manager'])
+    assert.equal(pkg.exports['./client'], './lib/client.js')
+    assert.equal(existsSync(join(root, 'lib/client.js')), true)
   })
 
   it('mounts itself under a stable row id and disables both platform families', async () => {
@@ -64,34 +66,11 @@ describe('the bundle declaration', () => {
 })
 
 describe('entry points', () => {
-  it('activates the reminder through real Cordis when loader cannot be resolved', () => {
+  it('loads the shell provider entry cleanly in Node without web globals', () => {
     execFileSync(process.execPath, ['--input-type=module', '-e', `
       import assert from 'node:assert/strict';
-      import { registerHooks } from 'node:module';
-      import { Context } from '@deepseek-ai/cordis';
-      registerHooks({ resolve(specifier, context, next) {
-        if (specifier.startsWith('@dsh-plugin/dsh-loader')) {
-          throw Object.assign(new Error('loader not installed'), { code: 'MODULE_NOT_FOUND' });
-        }
-        return next(specifier, context);
-      } });
-      const warnings = [];
-      console.warn = message => warnings.push(message);
-      const ctx = new Context();
-      await ctx.plugin(await import('./loader-check.mjs'));
-      assert.match(warnings.join(' '), /@dsh-plugin\\/dsh-loader@latest.*@dsh-plugin\\/dsh-loader@next/);
-      await ctx.fiber.dispose();
-    `], { cwd: root, stdio: 'pipe' })
-  })
-
-  it('loads the shell provider with all loader runtime imports unavailable', () => {
-    execFileSync(process.execPath, ['--input-type=module', '-e', `
-      import { registerHooks } from 'node:module';
-      registerHooks({ resolve(specifier, context, next) {
-        if (specifier.startsWith('@dsh-plugin/dsh-loader')) throw new Error('loader not installed');
-        return next(specifier, context);
-      } });
-      await import('./lib/index.js');
+      const mod = await import('./lib/index.js');
+      assert.equal(mod.name, '@dsh-plugin/dsh-shell-select');
     `], { cwd: root, stdio: 'pipe' })
   })
 
@@ -138,26 +117,27 @@ describe('display metadata', () => {
 })
 
 describe('compatibility', () => {
-  it('requires a harness release that has the 0.2.2 shell and config surfaces', () => {
-    assert.equal(pkg.engines.dsh, '>=0.2.2-0')
+  it('requires DSH 0.3.0-rc.3 with the updated shell and config surfaces', () => {
+    assert.equal(pkg.engines.dsh, '^0.3.0-rc.3')
   })
 
   it('admits prereleases of the target release, which is what the launcher ships', async () => {
     const { satisfiesMinimum } = await import('../lib/host.js')
-    for (const version of ['0.2.2-rc.2', '0.2.2-alpha.3', '0.2.2', '0.2.3', '0.3.0']) {
+    for (const version of ['0.3.0-rc.3', '0.3.0-rc.4', '0.3.0', '0.3.1']) {
       assert.equal(satisfiesMinimum(version, pkg.engines.dsh), true, `${version} was refused`)
     }
-    for (const version of ['0.1.6-alpha.1', '0.2.1-rc.4', '0.2.1', '1.0.0-alpha.1'.replace('1.0.0', '0.1.0')]) {
+    for (const version of ['0.1.6-alpha.1', '0.2.2', '0.2.3', '0.1.0']) {
       assert.equal(satisfiesMinimum(version, pkg.engines.dsh), false, `${version} was admitted`)
     }
   })
 
   it('requires the Node release the harness itself requires', () => {
-    assert.equal(pkg.engines.node, '>=24.9.0')
+    assert.equal(pkg.engines.node, '^24.22.3 || >=26.13.1')
   })
 
-  it('declares dsh-loader as a peer, which is the only runtime dependency it has', () => {
-    assert.ok(pkg.peerDependencies['@dsh-plugin/dsh-loader'])
+  it('declares @dsh-plugin/dsh-config-api as the only runtime dependency and zero @deepseek-ai runtime deps', () => {
+    assert.ok(pkg.dependencies['@dsh-plugin/dsh-config-api'])
+    assert.equal(pkg.peerDependencies, undefined)
     // No harness package is a runtime dependency: they are resolved from the
     // running installation at load time (see src/host.ts).
     for (const name of Object.keys(pkg.dependencies ?? {})) {

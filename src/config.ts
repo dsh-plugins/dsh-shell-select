@@ -3,7 +3,7 @@
  *
  * One schema, two consumers: {@link resolvePluginConfig} is what the executor
  * reads on every call, and `createConfigTemplate` (./config-template.ts) is the
- * form dsh-loader renders and writes. Both are derived from the defaults below,
+ * form @dsh-plugin/dsh-config-api renders and writes. Both are derived from the defaults below,
  * so a field never carries a different default in the form than at runtime.
  *
  * @module dsh-shell-select/config

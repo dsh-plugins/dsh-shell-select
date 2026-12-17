@@ -472,7 +472,7 @@ export function registerShellTool(ctx: Context, options: ShellToolOptions): void
 
       if (args.run_in_background === true) {
         if (!options.backgroundEnabled()) {
-          throw new host.jobs.JobError('run_in_background is disabled for this deployment', 'JOB_BACKGROUND_DISABLED')
+          throw new host.llm.HarnessError('run_in_background is disabled for this deployment', 'JOB_BACKGROUND_DISABLED')
         }
         const jobs: JobRegistry | undefined = ctx.get('jobs')
         if (jobs === undefined) {

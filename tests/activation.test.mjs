@@ -14,8 +14,17 @@ import plugin, { apply, awaitSelection } from '../lib/index.js'
 import { executorConfig } from '../lib/executor.js'
 import { resolvePluginConfig } from '../lib/config.js'
 import fs from 'node:fs'
+import { join } from 'node:path'
 import { syncBuiltinESMExports } from 'node:module'
-import { makeContext, stubSubprocess } from './helpers.mjs'
+import { pathToFileURL } from 'node:url'
+import { makeContext, makeFixture, removeFixture, stubSubprocess } from './helpers.mjs'
+
+function makeProfileFixture(label) {
+  const dir = makeFixture(label)
+  const manifest = join(dir, 'package.json')
+  fs.writeFileSync(manifest, JSON.stringify({ dsh: { profile: {} } }))
+  return { dir, baseUrl: pathToFileURL(manifest).href }
+}
 
 /** Collect the messages a probe reports instead of logging them. */
 function collector() {
@@ -64,39 +73,48 @@ describe('selection probe deadlines', () => {
 })
 
 describe('plugin activation', () => {
-  it('provides shell before loader and agent services exist, even when loader needs shell', async () => {
+  it('provides shell before webServer and agent services exist, even when webServer needs shell', async () => {
+    const profile = makeProfileFixture('activation-web')
     const ctx = await makeContext()
+    ctx.baseUrl = profile.baseUrl
     let settingsMounted = false
-    const handle = {
-      get: () => ({ value: { shell: 'bash' }, revision: 0 }),
-      watch: () => () => {}, registerOperation: () => () => {},
+    try {
+      await ctx.plugin({
+        name: 'webserver-that-waits-for-shell', inject: ['shell'],
+        apply(scope) {
+          scope.provide('webServer', {
+            register(route) {
+              if (route.path === '/api/dsh-config/dsh-shell-select') settingsMounted = true
+              return () => {}
+            },
+          })
+        },
+      })
+      await ctx.plugin(plugin)
+      await tick(50)
+      assert.ok(ctx.get('shell'), 'shell must not wait for webServer/tools/systemPrompt/shellEnv')
+      assert.equal(settingsMounted, true, 'config bridge must mount once shell and webServer exist')
+    } finally {
+      await ctx.fiber.dispose()
+      removeFixture(profile.dir)
     }
-    await ctx.plugin({
-      name: 'loader-that-waits-for-shell', inject: ['shell'],
-      apply(scope) {
-        scope.provide('dshLoader', {
-          dshVersion: '0.2.2', config: { register: async () => { settingsMounted = true; return handle } },
-        })
-      },
-    })
-    await ctx.plugin(plugin)
-    await tick()
-    assert.ok(ctx.get('shell'), 'shell must not wait for loader/tools/systemPrompt/shellEnv')
-    assert.equal(settingsMounted, true, 'the dependent loader must start after shell is provided')
-    await ctx.fiber.dispose()
   })
 
   it('does not wait for settings I/O to provide shell or finish activation', async () => {
+    const profile = makeProfileFixture('activation-fast')
     const ctx = await makeContext()
-    await ctx.plugin({ apply(scope) {
-      scope.provide('dshLoader', { config: { register: () => new Promise(() => {}) } })
-    } })
-    await Promise.race([
-      ctx.plugin(plugin),
-      tick(500).then(() => { throw new Error('activation waited for settings') }),
-    ])
-    assert.ok(ctx.get('shell'))
-    await ctx.fiber.dispose()
+    ctx.baseUrl = profile.baseUrl
+    try {
+      await Promise.race([
+        ctx.plugin(plugin),
+        tick(500).then(() => { throw new Error('activation waited for settings') }),
+      ])
+      assert.ok(ctx.get('shell'))
+      await tick(30)
+    } finally {
+      await ctx.fiber.dispose()
+      removeFixture(profile.dir)
+    }
   })
 
   it('never scans local PATH in the Windows parent constructor', { skip: process.platform !== 'win32' }, async () => {
@@ -119,6 +137,7 @@ describe('plugin activation', () => {
   })
 
   it('does not wait for a selection probe that is still running', async () => {
+    const profile = makeProfileFixture('activation-probe')
     let release
     const gate = new Promise(resolve => { release = resolve })
     const subprocess = stubSubprocess()
@@ -127,36 +146,33 @@ describe('plugin activation', () => {
       return { platform: 'posix' }
     }
     const ctx = await makeContext({ subprocess })
+    ctx.baseUrl = profile.baseUrl
 
-    const handle = {
-      get: () => ({ value: {}, revision: 0 }),
-      watch: () => () => {},
-      registerOperation: () => () => {},
-    }
     const warnings = []
     await ctx.plugin({
-      name: 'stub-dsh-loader',
+      name: 'stub-tools-logger',
       apply(context) {
-        context.provide('dshLoader', {
-          dshVersion: '0.2.2',
-          config: { register: async () => handle },
-        })
         context.provide('tools', { guard: () => () => {} })
         context.provide('logger', { info() {}, warn: message => { warnings.push(message) } })
       },
     })
 
-    const started = Date.now()
-    await apply(ctx, undefined)
-    const elapsed = Date.now() - started
+    try {
+      const started = Date.now()
+      await apply(ctx, undefined)
+      const elapsed = Date.now() - started
 
-    assert.ok(elapsed < 500, `apply waited ${String(elapsed)} ms for a probe it does not need`)
-    assert.deepEqual(warnings, [], 'a probe that is merely slow must not warn yet')
+      assert.ok(elapsed < 500, `apply waited ${String(elapsed)} ms for a probe it does not need`)
+      await tick(30)
+      assert.deepEqual(warnings, [], 'a probe that is merely slow must not warn yet')
 
-    // The probe settles after activation returned, which is what proves the
-    // ordering: `apply` cannot have been waiting for it.
-    release()
-    await tick()
-    await ctx.fiber.dispose()
+      // The probe settles after activation returned, which is what proves the
+      // ordering: `apply` cannot have been waiting for it.
+      release()
+      await tick()
+    } finally {
+      await ctx.fiber.dispose()
+      removeFixture(profile.dir)
+    }
   })
 })

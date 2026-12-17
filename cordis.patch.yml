@@ -22,8 +22,8 @@
 #
 # 2. Inserts this plugin with no `shell` value, so the selection starts on
 #    `auto` (the platform's own default shell, as `ctx.subprocess` reports it).
-#    The settings form dsh-loader renders under this row's Entry id writes to
-#    `<profile>/config/dsh-shell-select/config.json`, which the plugin reads on
+#    The settings form @dsh-plugin/dsh-config-api renders under this row's Entry id
+#    writes to `<profile>/config/dsh-shell-select/config.json`, which the plugin reads on
 #    every call.
 
 - id: pwsh-sandbox
@@ -39,7 +39,5 @@
   disabled: true
 
 - insert:
-    - id: dsh-shell-select-loader-check
-      name: '@dsh-plugin/dsh-shell-select/loader-check'
     - id: shell-select
       name: '@dsh-plugin/dsh-shell-select'

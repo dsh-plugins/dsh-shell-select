@@ -156,7 +156,7 @@ const PLATFORM_BASE = (
  *
  * The inherited executors take their budgets through `Volatile.get()` because
  * the schema marks them volatile (a settings write replaces the reference, not
- * the executor). This plugin's budgets arrive from dsh-loader's form instead of
+ * the executor). This plugin's budgets arrive from @dsh-plugin/dsh-config-api's form instead of
  * from the Cordis entry, so it builds the same reference shape here — one
  * description of the value, read the same way by the same code.
  * @param value - the resolved budget.
@@ -206,7 +206,7 @@ export class ShellSelectExecutor extends PLATFORM_BASE {
   // the instance). Internal state is therefore plain, documented fields.
 
   /**
-   * The currently authoritative configuration: the dsh-loader config-api
+   * The currently authoritative configuration: the @dsh-plugin/dsh-config-api
    * snapshot once the plugin mounts one, otherwise the composition entry.
    */
   shellSettings: () => ResolvedPluginConfig
@@ -276,7 +276,7 @@ export class ShellSelectExecutor extends PLATFORM_BASE {
   /**
    * Replace the configuration source, then re-resolve the cached selection.
    *
-   * dsh-loader's config-api hands out a handle whose `get()` is the committed
+   * @dsh-plugin/dsh-config-api hands out a handle whose `get()` is the committed
    * document; the plugin mounts that thunk here so every later read — the
    * description, the panel, a command — sees the same values.
    * @param settings - the live configuration source.

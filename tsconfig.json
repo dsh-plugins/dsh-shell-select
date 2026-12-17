@@ -18,5 +18,5 @@
     "noUncheckedIndexedAccess": false
   },
   "include": ["src"],
-  "exclude": ["tests", "lib"]
+  "exclude": ["src/client", "tests", "lib"]
 }
