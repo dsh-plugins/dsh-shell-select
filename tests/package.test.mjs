@@ -117,16 +117,16 @@ describe('display metadata', () => {
 })
 
 describe('compatibility', () => {
-  it('requires DSH 0.3.0-rc.3 with the updated shell and config surfaces', () => {
-    assert.equal(pkg.engines.dsh, '^0.3.0-rc.3')
+  it('requires DSH 0.4.0-alpha.1 with the updated shell and config surfaces', () => {
+    assert.equal(pkg.engines.dsh, '^0.4.0-alpha.1')
   })
 
   it('admits prereleases of the target release, which is what the launcher ships', async () => {
     const { satisfiesMinimum } = await import('../lib/host.js')
-    for (const version of ['0.3.0-rc.3', '0.3.0-rc.4', '0.3.0', '0.3.1']) {
+    for (const version of ['0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0', '0.4.1']) {
       assert.equal(satisfiesMinimum(version, pkg.engines.dsh), true, `${version} was refused`)
     }
-    for (const version of ['0.1.6-alpha.1', '0.2.2', '0.2.3', '0.1.0']) {
+    for (const version of ['0.1.6-alpha.1', '0.2.2', '0.3.0-rc.3', '0.3.0']) {
       assert.equal(satisfiesMinimum(version, pkg.engines.dsh), false, `${version} was admitted`)
     }
   })
